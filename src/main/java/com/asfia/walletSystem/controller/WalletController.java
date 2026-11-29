@@ -1,0 +1,49 @@
+package com.asfia.walletSystem.controller;
+
+import com.asfia.walletSystem.dto.AmountRequest;
+import com.asfia.walletSystem.dto.BalanceResponse;
+import com.asfia.walletSystem.dto.TransactionResponse;
+import com.asfia.walletSystem.service.WalletService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/wallet")
+public class WalletController {
+
+    private final WalletService walletService;
+
+    public WalletController(WalletService walletService) {
+        this.walletService = walletService;
+    }
+
+    // authentication.getName() is the logged-in user's email
+    // taken from the JWT, so a user can only ever reach their own wallet.
+
+    @GetMapping("/balance")
+    public ResponseEntity<BalanceResponse>
+    balance(Authentication authentication) {
+        return ResponseEntity.ok
+                (walletService.getBalance(authentication.getName()));
+    }
+
+    @PostMapping("/deposit")
+    public ResponseEntity<TransactionResponse>
+    deposit(Authentication authentication, @Valid @RequestBody AmountRequest request) {
+
+        return ResponseEntity.ok
+                (walletService.deposit(authentication.getName(),
+                        request.amount()));
+    }
+
+    @PostMapping("/withdraw")
+    public ResponseEntity<TransactionResponse>
+    withdraw(Authentication authentication, @Valid @RequestBody AmountRequest request) {
+
+        return ResponseEntity.ok
+                (walletService.withdraw(authentication.getName(),
+                        request.amount()));
+    }
+}

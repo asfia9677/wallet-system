@@ -2,7 +2,7 @@ package com.asfia.walletSystem.dto;
 
 import java.time.LocalDateTime;
 
-public record ErrorResponse(
+public record ErrorResponse (
         int status,
         String message,
         LocalDateTime timestamp
