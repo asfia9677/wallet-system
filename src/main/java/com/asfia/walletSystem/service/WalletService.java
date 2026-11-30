@@ -2,6 +2,7 @@ package com.asfia.walletSystem.service;
 
 import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
+import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.entity.Transaction;
 import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
@@ -12,6 +13,7 @@ import com.asfia.walletSystem.exception.WalletInactiveException;
 import com.asfia.walletSystem.exception.WalletNotFoundException;
 import com.asfia.walletSystem.repository.TransactionRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
+import jakarta.validation.Valid;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -102,6 +104,20 @@ public class WalletService {
 
         return toResponse(saved, wallet.getBalance());
     }
+
+    // The whole method is one database transaction : the debit, the credit
+    // and the transaction record are all saved together or none of them are.
+
+//    @Transactional(noRollbackFor = {WalletInactiveException.class,
+//            InsuffecientBalanceException.class})
+//    public TransactionResponse
+//    transfer(String senderEmail, TransferRequest request) {
+//
+//        String recipientEmail = request.toEmail().trim().toLowerCase();
+//        BigDecimal amount = request.amount();
+//
+//
+//    }
 
     private TransactionResponse toResponse(Transaction
             transaction, BigDecimal balanceAfter) {

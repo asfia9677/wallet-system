@@ -3,6 +3,7 @@ package com.asfia.walletSystem.controller;
 import com.asfia.walletSystem.dto.AmountRequest;
 import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
+import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.service.WalletService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -45,5 +46,12 @@ public class WalletController {
         return ResponseEntity.ok
                 (walletService.withdraw(authentication.getName(),
                         request.amount()));
+    }
+
+    @PostMapping("/transfer")
+    public ResponseEntity<TransactionResponse>
+    transfer(Authentication authentication, @Valid @RequestBody TransferRequest request) {
+
+        return ResponseEntity.ok(walletService.transfer(authentication.getName(), request));
     }
 }
