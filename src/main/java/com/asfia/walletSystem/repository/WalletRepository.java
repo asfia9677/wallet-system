@@ -21,4 +21,12 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
     @Query("select w from Wallet w where w.user.email = :email")
     Optional<Wallet> findByUserEmailForUpdate
             (@Param("email") String email);
+
+    //Returns only id, no wallet is loaded yet, used to decide the locking orders for transfers.
+    @Query("select w.id from Wallet w where w.user.email = :email")
+    Optional<Long> findWalletByUserEmail(@Param("email") String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w.id Wallet w where w.id = :id")
+    Optional<Wallet> findByIdForUpdate(@Param("id") Long id);
 }

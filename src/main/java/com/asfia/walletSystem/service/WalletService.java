@@ -116,7 +116,7 @@ public class WalletService {
 //        String recipientEmail = request.toEmail().trim().toLowerCase();
 //        BigDecimal amount = request.amount();
 //
-//
+//        Long senderId = walletRepository;
 //    }
 
     private TransactionResponse toResponse(Transaction
