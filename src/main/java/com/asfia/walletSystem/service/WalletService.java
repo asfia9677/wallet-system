@@ -8,9 +8,7 @@ import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
 import com.asfia.walletSystem.enums.WalletStatus;
-import com.asfia.walletSystem.exception.InsuffecientBalanceException;
-import com.asfia.walletSystem.exception.WalletInactiveException;
-import com.asfia.walletSystem.exception.WalletNotFoundException;
+import com.asfia.walletSystem.exception.*;
 import com.asfia.walletSystem.repository.TransactionRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
 import jakarta.validation.Valid;
@@ -108,16 +106,72 @@ public class WalletService {
     // The whole method is one database transaction : the debit, the credit
     // and the transaction record are all saved together or none of them are.
 
-//    @Transactional(noRollbackFor = {WalletInactiveException.class,
-//            InsuffecientBalanceException.class})
-//    public TransactionResponse
-//    transfer(String senderEmail, TransferRequest request) {
-//
-//        String recipientEmail = request.toEmail().trim().toLowerCase();
-//        BigDecimal amount = request.amount();
-//
-//        Long senderId = walletRepository;
-//    }
+    @Transactional(noRollbackFor = {WalletInactiveException.class,
+            InsuffecientBalanceException.class})
+    public TransactionResponse
+    transfer(String senderEmail, TransferRequest request) {
+
+        String recipientEmail = request.toEmail().trim().toLowerCase();
+        BigDecimal amount = request.amount();
+
+        Long senderId = walletRepository.findWalletIdByUserEmail(senderEmail)
+                .orElseThrow(WalletNotFoundException::new);
+        Long recipientId = walletRepository.findWalletIdByUserEmail(recipientEmail)
+                .orElseThrow(RecipientNotFoundException::new);
+
+        if (senderId.equals(recipientId)) {
+            throw new SelfTransferException();
+        }
+
+        //Always lock the wallet with the smaller id first.
+        //If A->B and B->A happen at the same time, both requests lock in the same order,
+        //So they can't deadlock.
+
+        Long firstId = Math.min(senderId, recipientId);
+        Long secondId = Math.max(senderId, recipientId);
+
+        Wallet first = walletRepository.findByIdForUpdate(firstId)
+                .orElseThrow(WalletNotFoundException::new);
+        Wallet second = walletRepository.findByIdForUpdate(secondId)
+                .orElseThrow(WalletNotFoundException::new);
+
+        Wallet sender = senderId.equals(firstId) ? first : second;
+        Wallet recipient = senderId.equals(firstId) ? second : first;
+
+        if (sender.getStatus() != WalletStatus.ACTIVE ||
+                recipient.getStatus() != WalletStatus.ACTIVE) {
+
+            saveTransaction(TransactionType.TRANSFER,
+                    amount,
+                    TransactionStatus.FAILED,
+                    sender,
+                    recipient);
+            throw new InsuffecientBalanceException();
+        }
+
+        if (sender.getBalance().compareTo(amount) < 0) {
+            saveTransaction(TransactionType.TRANSFER,
+                    amount,
+                    TransactionStatus.FAILED,
+                    sender,
+                    recipient);
+            throw new InsuffecientBalanceException();
+        }
+
+        sender.setBalance(sender.getBalance().subtract(amount));
+        recipient.setBalance(recipient.getBalance().add(amount));
+
+        walletRepository.save(sender);
+        walletRepository.save(recipient);
+
+        Transaction saved = saveTransaction(
+                TransactionType.TRANSFER,
+                amount,
+                TransactionStatus.SUCCESS,
+                sender,
+                recipient);
+        return toResponse(saved, sender.getBalance());
+    }
 
     private TransactionResponse toResponse(Transaction
             transaction, BigDecimal balanceAfter) {
