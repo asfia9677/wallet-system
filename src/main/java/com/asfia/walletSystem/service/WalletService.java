@@ -4,14 +4,18 @@ import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.entity.Transaction;
+import com.asfia.walletSystem.entity.User;
 import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
 import com.asfia.walletSystem.enums.WalletStatus;
 import com.asfia.walletSystem.exception.*;
 import com.asfia.walletSystem.repository.TransactionRepository;
+import com.asfia.walletSystem.repository.UserRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +26,15 @@ public class WalletService {
 
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
+    private final UserRepository userRepository;
 
-    public WalletService(WalletRepository walletRepository, TransactionRepository transactionRepository) {
+    public WalletService(WalletRepository walletRepository,
+                         TransactionRepository transactionRepository,
+                         UserRepository userRepository) {
+
         this.walletRepository = walletRepository;
         this.transactionRepository = transactionRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional(readOnly = true)
@@ -33,7 +42,8 @@ public class WalletService {
         Wallet wallet = walletRepository.findByUserEmail(email)
                 .orElseThrow(WalletNotFoundException::new);
 
-        return new BalanceResponse(wallet.getBalance(), wallet.getStatus().name());
+        return new BalanceResponse(wallet.getBalance(),
+                wallet.getStatus().name());
     }
 
     @Transactional(noRollbackFor = WalletInactiveException.class)
@@ -111,12 +121,19 @@ public class WalletService {
     public TransactionResponse
     transfer(String senderEmail, TransferRequest request) {
 
-        String recipientEmail = request.toEmail().trim().toLowerCase();
+        String recipientEmail = request
+                .toEmail()
+                .trim()
+                .toLowerCase();
+
         BigDecimal amount = request.amount();
 
-        Long senderId = walletRepository.findWalletIdByUserEmail(senderEmail)
+        Long senderId =
+                walletRepository.findWalletIdByUserEmail(senderEmail)
                 .orElseThrow(WalletNotFoundException::new);
-        Long recipientId = walletRepository.findWalletIdByUserEmail(recipientEmail)
+
+        Long recipientId =
+                walletRepository.findWalletIdByUserEmail(recipientEmail)
                 .orElseThrow(RecipientNotFoundException::new);
 
         if (senderId.equals(recipientId)) {
@@ -173,6 +190,25 @@ public class WalletService {
         return toResponse(saved, sender.getBalance());
     }
 
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse>
+    getTransactionHistory(String email, Pageable pageable) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(RecipientNotFoundException::new);
+
+        Wallet wallet = walletRepository.findByUserId(user.getId())
+                .orElseThrow(WalletNotFoundException::new);
+
+        Page<Transaction> transactions = transactionRepository
+                .findBySourceWalletIdOrDestinationWalletIdOrderByCreatedAtDesc(
+                        wallet.getId(), wallet.getId(), pageable
+                );
+
+        return transactions.map(this::toResponse);
+
+    }
+
     private TransactionResponse toResponse(Transaction
             transaction, BigDecimal balanceAfter) {
         return new TransactionResponse(
@@ -183,6 +219,10 @@ public class WalletService {
                 transaction.getCreatedAt(),
                 balanceAfter
         );
+    }
+
+    private TransactionResponse toResponse(Transaction transaction) {
+        return toResponse(transaction, null);
     }
 
     private Transaction saveTransaction(TransactionType type,

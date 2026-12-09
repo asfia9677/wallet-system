@@ -6,6 +6,10 @@ import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.service.WalletService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -30,9 +34,25 @@ public class WalletController {
                 (walletService.getBalance(authentication.getName()));
     }
 
+    @GetMapping("/transactions")
+    public ResponseEntity<Page<TransactionResponse>> getTransactionHistory(
+            Authentication authentication,
+            @PageableDefault(size = 10,
+                    sort = "createdAt",
+                    direction = Sort.Direction.DESC)
+            Pageable pageable
+    ) {
+        return
+                ResponseEntity
+                        .ok(walletService.getTransactionHistory
+                                (authentication.getName(),
+                                pageable));
+    }
+
     @PostMapping("/deposit")
     public ResponseEntity<TransactionResponse>
-    deposit(Authentication authentication, @Valid @RequestBody AmountRequest request) {
+    deposit(Authentication authentication,
+            @Valid @RequestBody AmountRequest request) {
 
         return ResponseEntity.ok
                 (walletService.deposit(authentication.getName(),
