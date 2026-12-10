@@ -3,6 +3,7 @@ package com.asfia.walletSystem.service;
 import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
+import com.asfia.walletSystem.dto.WalletResponse;
 import com.asfia.walletSystem.entity.Transaction;
 import com.asfia.walletSystem.entity.User;
 import com.asfia.walletSystem.entity.Wallet;
@@ -14,28 +15,22 @@ import com.asfia.walletSystem.repository.TransactionRepository;
 import com.asfia.walletSystem.repository.UserRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
 import jakarta.validation.Valid;
+import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Service
+@AllArgsConstructor
 public class WalletService {
 
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
-
-    public WalletService(WalletRepository walletRepository,
-                         TransactionRepository transactionRepository,
-                         UserRepository userRepository) {
-
-        this.walletRepository = walletRepository;
-        this.transactionRepository = transactionRepository;
-        this.userRepository = userRepository;
-    }
 
     @Transactional(readOnly = true)
     public BalanceResponse getBalance(String email) {
