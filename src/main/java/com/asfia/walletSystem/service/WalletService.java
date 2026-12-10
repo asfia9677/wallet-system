@@ -25,12 +25,17 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Service
-@AllArgsConstructor
 public class WalletService {
 
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
+
+    public WalletService(WalletRepository walletRepository, TransactionRepository transactionRepository, UserRepository userRepository) {
+        this.walletRepository = walletRepository;
+        this.transactionRepository = transactionRepository;
+        this.userRepository = userRepository;
+    }
 
     @Transactional(readOnly = true)
     public BalanceResponse getBalance(String email) {
