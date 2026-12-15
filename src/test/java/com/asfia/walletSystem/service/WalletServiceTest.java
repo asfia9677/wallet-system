@@ -1,0 +1,168 @@
+package com.asfia.walletSystem.service;
+
+import com.asfia.walletSystem.dto.BalanceResponse;
+import com.asfia.walletSystem.dto.TransactionResponse;
+import com.asfia.walletSystem.entity.Transaction;
+import com.asfia.walletSystem.entity.Wallet;
+import com.asfia.walletSystem.enums.TransactionStatus;
+import com.asfia.walletSystem.enums.TransactionType;
+import com.asfia.walletSystem.enums.WalletStatus;
+import com.asfia.walletSystem.exception.WalletInactiveException;
+import com.asfia.walletSystem.exception.WalletNotFoundException;
+import com.asfia.walletSystem.repository.TransactionRepository;
+import com.asfia.walletSystem.repository.UserRepository;
+import com.asfia.walletSystem.repository.WalletRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+public class WalletServiceTest {
+
+    @Mock
+    private WalletRepository walletRepository;
+
+    @Mock
+    private TransactionRepository transactionRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @InjectMocks
+    private WalletService walletService;
+
+    private static final String Alice = "alice@example.com";
+    private static final String Bob = "bob@example.com";
+
+    //                          HELPERS
+
+    private Wallet wallet
+            (Long id, String balance, WalletStatus status) {
+
+        Wallet w = new Wallet();
+        w.setId(id);
+        w.setBalance(new BigDecimal(balance));
+        w.setStatus(status);
+
+        return w;
+    }
+
+    // saveTransaction returns transactionRepo.save() and a mock
+    // returns null by default, so tests that save a transaction call this
+    // to return the saved object.
+    private void stubTransactionSave() {
+
+        when(transactionRepository.save(any(Transaction.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private Transaction capturedTransaction() {
+        ArgumentCaptor<Transaction> captor =
+                ArgumentCaptor.forClass(Transaction.class);
+
+        verify(transactionRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    //                          getBalance
+
+    @Test
+    @DisplayName("getBalance returns balance and status of the user's wallet")
+    void getBalance_success() {
+
+        Wallet w = wallet(1L, "250.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmail(Alice))
+                .thenReturn(Optional.of(w));
+
+        BalanceResponse response = walletService.getBalance(Alice);
+
+        assertThat(response.balance())
+                .isEqualByComparingTo("250.00");
+        assertThat(response.status())
+                .isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("getBalance throws when the user has no wallet")
+    void getBalance_walletNotFound(){
+        // Alice does not have a wallet(Optional.empty()).
+        // So if the method calls, it should throw an exception.
+        when(walletRepository.findByUserEmail(Alice))
+                .thenReturn(Optional.empty());
+
+        assertThrows(WalletNotFoundException.class,
+                () -> walletService.getBalance(Alice));
+    }
+
+    //                          deposit
+
+    @Test
+    @DisplayName("deposit adds to balance and records a success transaction")
+    void deposit_success() {
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        TransactionResponse response = walletService.deposit
+                ("Alice", new BigDecimal("50.00"));
+
+        assertThat(w.getBalance()).isEqualByComparingTo("150.00");
+        verify(walletRepository.save(w));
+
+        Transaction saved = capturedTransaction();
+        assertThat(saved.getType())
+                .isEqualTo(TransactionType.DEPOSIT);
+        assertThat(saved.getStatus())
+                .isEqualTo("ACTIVE");
+        assertThat(saved.getAmount())
+                .isEqualByComparingTo("50.00");
+        assertThat(saved.getDestinationWallet())
+                .isNull();
+        assertThat(response.balanceAfter())
+                .isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    @DisplayName("deposit into an inactive Wallet saves a FAILED transaction")
+    void deposit_inactiveWallet() {
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.INACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        assertThrows(WalletInactiveException.class,
+                () -> walletService.deposit("Alice", new BigDecimal("50.00")));
+        assertThat(w.getBalance())
+                .isEqualByComparingTo("100.00");
+        verify(walletRepository, never()).save(any());
+        assertThat(capturedTransaction().getStatus())
+                .isEqualTo(TransactionStatus.FAILED);
+    }
+    @Test
+    @DisplayName("deposit throws when wallet is not found")
+    void deposit_walletNotFound() {
+
+        when(walletRepository.findByUserEmail())
+                .thenReturn(Optional.empty());
+
+        assertThrows(WalletNotFoundException.class,
+                () -> walletService.deposit("Alice", new BigDecimal("50.00")));
+
+        verify(transactionRepository, never()).save(any());
+    }
+}
