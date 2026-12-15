@@ -13,7 +13,7 @@ public record TransferRequest(
         @DecimalMin(value = "0.01",
                 message = "Amount must be greater than 0.")
         @Digits(integer = 13, fraction = 2,
-                message = "Amount cannot have at most 2 decimal places.")
+                message = "Amount can have at most 2 decimal places.")
         BigDecimal amount
 ) {
 }

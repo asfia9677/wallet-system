@@ -1,6 +1,5 @@
 package com.asfia.walletSystem.exception;
 
-import ch.qos.logback.core.pattern.util.RegularEscapeUtil;
 import com.asfia.walletSystem.dto.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,9 +29,9 @@ public class GlobalExceptionHandler{
         return build(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
     }
 
-    @ExceptionHandler(InsuffecientBalanceException.class)
+    @ExceptionHandler(InsufficientBalanceException.class)
     public ResponseEntity<ErrorResponse>
-    handleInsuffecientBalance(InsuffecientBalanceException ex) {
+    handleInsuffecientBalance(InsufficientBalanceException ex) {
 
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
     }

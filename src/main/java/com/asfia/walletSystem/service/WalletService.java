@@ -3,9 +3,7 @@ package com.asfia.walletSystem.service;
 import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
-import com.asfia.walletSystem.dto.WalletResponse;
 import com.asfia.walletSystem.entity.Transaction;
-import com.asfia.walletSystem.entity.User;
 import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
@@ -14,15 +12,13 @@ import com.asfia.walletSystem.exception.*;
 import com.asfia.walletSystem.repository.TransactionRepository;
 import com.asfia.walletSystem.repository.UserRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
-import jakarta.validation.Valid;
-import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
 
 @Service
 public class WalletService {
@@ -75,7 +71,7 @@ public class WalletService {
     }
 
     @Transactional(noRollbackFor = {WalletInactiveException.class,
-    InsuffecientBalanceException.class})
+    InsufficientBalanceException.class})
     public TransactionResponse withdraw(String email, BigDecimal amount) {
 
         Wallet wallet = walletRepository.findByUserEmailForUpdate(email)
@@ -98,7 +94,7 @@ public class WalletService {
                     wallet,
                     null);
 
-            throw new InsuffecientBalanceException();
+            throw new InsufficientBalanceException();
         }
 
         wallet.setBalance(wallet.getBalance().subtract(amount));
@@ -117,7 +113,7 @@ public class WalletService {
     // and the transaction record are all saved together or none of them are.
 
     @Transactional(noRollbackFor = {WalletInactiveException.class,
-            InsuffecientBalanceException.class})
+            InsufficientBalanceException.class})
     public TransactionResponse
     transfer(String senderEmail, TransferRequest request) {
 
@@ -163,7 +159,7 @@ public class WalletService {
                     TransactionStatus.FAILED,
                     sender,
                     recipient);
-            throw new InsuffecientBalanceException();
+            throw new WalletInactiveException();
         }
 
         if (sender.getBalance().compareTo(amount) < 0) {
@@ -172,7 +168,7 @@ public class WalletService {
                     TransactionStatus.FAILED,
                     sender,
                     recipient);
-            throw new InsuffecientBalanceException();
+            throw new InsufficientBalanceException();
         }
 
         sender.setBalance(sender.getBalance().subtract(amount));
@@ -194,10 +190,11 @@ public class WalletService {
     public Page<TransactionResponse>
     getTransactionHistory(String email, Pageable pageable) {
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(RecipientNotFoundException::new);
+        Pageable safePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 50));
 
-        Wallet wallet = walletRepository.findByUserId(user.getId())
+        Wallet wallet = walletRepository.findByUserEmail(email)
                 .orElseThrow(WalletNotFoundException::new);
 
         Page<Transaction> transactions = transactionRepository

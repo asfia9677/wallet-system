@@ -37,9 +37,7 @@ public class WalletController {
     @GetMapping("/transactions")
     public ResponseEntity<Page<TransactionResponse>> getTransactionHistory(
             Authentication authentication,
-            @PageableDefault(size = 10,
-                    sort = "createdAt",
-                    direction = Sort.Direction.DESC)
+            @PageableDefault(size = 10)
             Pageable pageable
     ) {
         return

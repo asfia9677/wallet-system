@@ -11,7 +11,8 @@ public record AmountRequest(
         @DecimalMin
                 (value = "0.01",
                         message = "Amount must be greater than 0.")
-        @Digits(integer = 13, fraction = 2, message = "Amount can have at most 2 decimal places")
+        @Digits(integer = 13, fraction = 2,
+                message = "Amount can have at most 2 decimal places")
         BigDecimal amount
 ) {
 }
