@@ -157,7 +157,7 @@ public class WalletServiceTest {
     @DisplayName("deposit throws when wallet is not found")
     void deposit_walletNotFound() {
 
-        when(walletRepository.findByUserEmail())
+        when(walletRepository.findByUserEmailForUpdate(Alice))
                 .thenReturn(Optional.empty());
 
         assertThrows(WalletNotFoundException.class,
