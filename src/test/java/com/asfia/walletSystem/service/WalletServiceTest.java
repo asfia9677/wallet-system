@@ -59,9 +59,9 @@ public class WalletServiceTest {
         return w;
     }
 
-    // saveTransaction returns transactionRepo.save() and a mock
-    // returns null by default, so tests that save a transaction call this
-    // to return the saved object.
+//     saveTransaction returns transactionRepo.save() and a mock
+//     returns null by default, so tests that save a transaction call this
+//     to return the saved object.
     private void stubTransactionSave() {
 
         when(transactionRepository.save(any(Transaction.class)))
@@ -76,7 +76,7 @@ public class WalletServiceTest {
         return captor.getValue();
     }
 
-    //                          getBalance
+    //                      getBalance
 
     @Test
     @DisplayName("getBalance returns balance and status of the user's wallet")
@@ -164,5 +164,46 @@ public class WalletServiceTest {
                 () -> walletService.deposit("Alice", new BigDecimal("50.00")));
 
         verify(transactionRepository, never()).save(any());
+    }
+
+    //                               withdraw
+
+    @Test
+    @DisplayName("withdraw subtracts from balance and records a SUCCESS transaction")
+    void withdraw_success() {
+        Wallet w = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        TransactionResponse response =
+                walletService.withdraw(Alice, new BigDecimal("40.00"));
+
+        assertThat(w.getBalance())
+                .isEqualByComparingTo("60.00");
+        verify(walletRepository).save(w);
+
+        Transaction saved = capturedTransaction();
+        assertThat(saved.getType())
+                .isEqualTo(TransactionType.WITHDRAW);
+        assertThat(saved.getStatus())
+                .isEqualTo(TransactionStatus.SUCCESS);
+        assertThat(saved.getSourceWallet())
+                .isSameAs(w);
+        assertThat(response.balanceAfter()).isEqualByComparingTo("60.00");
+    }
+    @Test
+    @DisplayName("withdraw of the exact balance is allowed and leaves 0")
+    void withdraw_exactbalance() {
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        walletService.withdraw(Alice, new BigDecimal("100.00"));
+
+        assertThat(w.getBalance())
+                .isEqualByComparingTo("0.00");
     }
 }
