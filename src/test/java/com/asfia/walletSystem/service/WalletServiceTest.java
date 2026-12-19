@@ -251,5 +251,83 @@ public class WalletServiceTest {
 
     //                                 transfer
 
+    @Test
+    @DisplayName("transfer moves money and records one SUCCESS transaction")
+    void transfer_success() {
 
+        Wallet sender = wallet(1L, "500.00", WalletStatus.ACTIVE);
+        Wallet recipient = wallet(2L, "100.00", WalletStatus.ACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(sender));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(recipient));
+        stubTransactionSave();
+
+        TransactionResponse response = walletService.transfer
+                (Alice, new TransferRequest(Bob, new BigDecimal("200.00")));
+
+        assertThat(sender.getBalance())
+                .isEqualByComparingTo("300.00");
+        assertThat(recipient.getBalance()).isEqualByComparingTo("300.00");
+
+        verify(walletRepository).save(sender);
+        verify(walletRepository).save(recipient);
+
+        Transaction saved = capturedTransaction();
+
+        assertThat(saved.getType())
+                .isEqualTo(TransactionType.TRANSFER);
+        assertThat(saved.getStatus())
+                .isEqualTo(TransactionStatus.SUCCESS);
+        assertThat(saved.getSourceWallet())
+                .isSameAs(sender);
+        assertThat(saved.getDestinationWallet())
+                .isSameAs(recipient);
+
+        // response shows the sender's balance after the transfer.
+        assertThat(response.balanceAfter())
+                .isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    @DisplayName("transfer trims and lowercases the recipient email")
+    void transfer_normalisesRecipientEmail() {
+        Wallet sender = wallet(1L, "500.00", WalletStatus.ACTIVE);
+        Wallet recipient = wallet(2L, "100.00", WalletStatus.ACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(sender));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(recipient));
+        stubTransactionSave();
+
+        walletService.transfer(Alice,
+                new TransferRequest
+                        ("bob@example.com", new BigDecimal("10.00")));
+
+        verify(walletRepository).findWalletIdByUserEmail(Bob);
+    }
+
+    @Test
+    @DisplayName("transfer to your own wallet throws SelfTransferException")
+    void transfer_toSelf() {
+
+        when(walletRepository.findWalletIdByUserEmail(Alice)).thenReturn(Optional.of(1L));
+
+        assertThrows(SelfTransferException.class,
+                () -> walletService.transfer
+                        (Alice, new TransferRequest(Alice, new BigDecimal("10.00"))));
+
+        verify(walletRepository, never()).findByIdForUpdate(any());
+        verify(walletRepository, never()).save(any());
+    }
 }
