@@ -2,11 +2,14 @@ package com.asfia.walletSystem.service;
 
 import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
+import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.entity.Transaction;
 import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
 import com.asfia.walletSystem.enums.WalletStatus;
+import com.asfia.walletSystem.exception.InsufficientBalanceException;
+import com.asfia.walletSystem.exception.SelfTransferException;
 import com.asfia.walletSystem.exception.WalletInactiveException;
 import com.asfia.walletSystem.exception.WalletNotFoundException;
 import com.asfia.walletSystem.repository.TransactionRepository;
@@ -24,6 +27,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -206,4 +210,46 @@ public class WalletServiceTest {
         assertThat(w.getBalance())
                 .isEqualByComparingTo("0.00");
     }
+    @Test
+    @DisplayName
+            ("withdraw more than the balance saves FAILED, throws, balance unchanged")
+    void withdraaw_insufficientBalance() {
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        assertThrows(InsufficientBalanceException.class,
+                () -> walletService.withdraw(Alice, new BigDecimal("100.10")));
+
+        assertThat(w.getBalance())
+                .isEqualByComparingTo("100.00");
+
+        verify(walletRepository, never()).save(any());
+
+        assertThat(capturedTransaction().getStatus())
+                .isEqualTo(TransactionStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("withdraw from an inactive wallet saves FAILED and throws")
+    void withdraw_inactiveWallet() {
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.INACTIVE);
+        when(walletRepository.findByUserEmailForUpdate(Alice))
+                .thenReturn(Optional.of(w));
+        stubTransactionSave();
+
+        assertThrows(WalletInactiveException.class,
+                () -> walletService.withdraw(Alice, new BigDecimal("10.00")));
+
+        assertThat(w.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(capturedTransaction().getStatus())
+                .isEqualTo(TransactionStatus.FAILED);
+    }
+
+    //                                 transfer
+
+
 }
