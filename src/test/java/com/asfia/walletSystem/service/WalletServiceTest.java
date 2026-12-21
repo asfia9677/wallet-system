@@ -8,10 +8,7 @@ import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
 import com.asfia.walletSystem.enums.WalletStatus;
-import com.asfia.walletSystem.exception.InsufficientBalanceException;
-import com.asfia.walletSystem.exception.SelfTransferException;
-import com.asfia.walletSystem.exception.WalletInactiveException;
-import com.asfia.walletSystem.exception.WalletNotFoundException;
+import com.asfia.walletSystem.exception.*;
 import com.asfia.walletSystem.repository.TransactionRepository;
 import com.asfia.walletSystem.repository.UserRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
@@ -19,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -328,6 +326,146 @@ public class WalletServiceTest {
                         (Alice, new TransferRequest(Alice, new BigDecimal("10.00"))));
 
         verify(walletRepository, never()).findByIdForUpdate(any());
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("transfer to an unknown recipient throws RecipientNotFoundException")
+    void transfer_recipientNotFound() {
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.empty());
+
+        assertThrows(RecipientNotFoundException.class,
+                () -> walletService.transfer(Alice, new
+                        TransferRequest(Bob, new BigDecimal("10.00"))));
+
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("transfer throws when the sender has no wallet")
+    void transfer_senderNotFound() {
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.empty());
+
+        assertThrows(WalletNotFoundException.class,
+                () -> walletService.transfer(Alice, new
+                        TransferRequest(Bob, new BigDecimal("10.00"))));
+    }
+
+    @Test
+    @DisplayName("transfer locks the wallet with the smaller id first(deadlock prevention)")
+    void transfer_locksInIdOrder() {
+        // sender has the bigger id, so the recipient (id 1) must be locked first
+
+        Wallet sender = wallet(2L, "500.00", WalletStatus.ACTIVE);
+        Wallet recipient = wallet(1L, "100.00", WalletStatus.ACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(recipient));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(sender));
+        stubTransactionSave();
+
+        walletService.transfer(Alice, new
+                TransferRequest(Bob, new BigDecimal("50.00")));
+
+        InOrder order = inOrder(walletRepository);
+        order.verify(walletRepository).findByIdForUpdate(1L);
+        order.verify(walletRepository).findByIdForUpdate(2L);
+        assertThat(sender.getBalance())
+                .isEqualByComparingTo("450.00");
+        assertThat(recipient.getBalance())
+                .isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    @DisplayName("transfer with insufficient balance saves FAILED, throws, no balance changes")
+    void transfer_insufficientBalance() {
+        Wallet sender = wallet(1L, "50.00", WalletStatus.ACTIVE);
+        Wallet recipient = wallet(2L, "100.00", WalletStatus.ACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(sender));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(recipient));
+        stubTransactionSave();
+
+        assertThrows(InsufficientBalanceException.class,
+                () -> walletService.transfer(Alice, new
+                        TransferRequest(Bob, new BigDecimal("200.00"))));
+
+        assertThat(sender.getBalance())
+                .isEqualByComparingTo("50.00");
+        assertThat(recipient.getBalance())
+                .isEqualByComparingTo("100.00");
+        verify(walletRepository, never()).save(any());
+
+        assertThat(capturedTransaction().getStatus())
+                .isEqualTo(TransactionStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("transfer from an inactive sender saves FAILED and throws WalletInactiveException")
+    void transfer_inactiveSender() {
+        Wallet sender = wallet(1L, "100.00", WalletStatus.INACTIVE);
+        Wallet recipient = wallet(2L, "100.00", WalletStatus.ACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(sender));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(recipient));
+        stubTransactionSave();
+
+        assertThrows(WalletInactiveException.class,
+                () -> walletService.transfer(Alice, new
+                        TransferRequest(Bob, new BigDecimal("50.00"))));
+
+        assertThat(capturedTransaction().getStatus())
+                .isEqualTo(TransactionStatus.FAILED);
+
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("transfer to an inactive recepient saves FAILED and throws WalletInactiveException")
+    void transfer_InactiveRecipient() {
+        Wallet sender = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        Wallet recipient = wallet(2L, "100.00", WalletStatus.INACTIVE);
+
+        when(walletRepository.findWalletIdByUserEmail(Alice))
+                .thenReturn(Optional.of(1L));
+        when(walletRepository.findWalletIdByUserEmail(Bob))
+                .thenReturn(Optional.of(2L));
+        when(walletRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(sender));
+        when(walletRepository.findByIdForUpdate(2L))
+                .thenReturn(Optional.of(recipient));
+        stubTransactionSave();
+
+        assertThrows(WalletInactiveException.class,
+                () -> walletService.transfer(Alice, new
+                        TransferRequest(Bob, new BigDecimal("50.00"))));
+
+        assertThat(sender.getBalance())
+                .isEqualByComparingTo("100.00");
+
         verify(walletRepository, never()).save(any());
     }
 }
