@@ -4,6 +4,7 @@ import com.asfia.walletSystem.dto.BalanceResponse;
 import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.entity.Transaction;
+import com.asfia.walletSystem.entity.User;
 import com.asfia.walletSystem.entity.Wallet;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
@@ -20,8 +21,13 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
@@ -120,19 +126,21 @@ public class WalletServiceTest {
         stubTransactionSave();
 
         TransactionResponse response = walletService.deposit
-                ("Alice", new BigDecimal("50.00"));
+                (Alice, new BigDecimal("50.00"));
 
         assertThat(w.getBalance()).isEqualByComparingTo("150.00");
-        verify(walletRepository.save(w));
+        verify(walletRepository).save(w);
 
         Transaction saved = capturedTransaction();
         assertThat(saved.getType())
                 .isEqualTo(TransactionType.DEPOSIT);
         assertThat(saved.getStatus())
-                .isEqualTo("ACTIVE");
+                .isEqualTo(TransactionStatus.SUCCESS);
         assertThat(saved.getAmount())
                 .isEqualByComparingTo("50.00");
         assertThat(saved.getDestinationWallet())
+                .isSameAs(w);
+        assertThat(saved.getSourceWallet())
                 .isNull();
         assertThat(response.balanceAfter())
                 .isEqualByComparingTo("150.00");
@@ -148,10 +156,12 @@ public class WalletServiceTest {
         stubTransactionSave();
 
         assertThrows(WalletInactiveException.class,
-                () -> walletService.deposit("Alice", new BigDecimal("50.00")));
+                () -> walletService.deposit(Alice, new BigDecimal("50.00")));
         assertThat(w.getBalance())
                 .isEqualByComparingTo("100.00");
+
         verify(walletRepository, never()).save(any());
+
         assertThat(capturedTransaction().getStatus())
                 .isEqualTo(TransactionStatus.FAILED);
     }
@@ -163,7 +173,7 @@ public class WalletServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(WalletNotFoundException.class,
-                () -> walletService.deposit("Alice", new BigDecimal("50.00")));
+                () -> walletService.deposit(Alice, new BigDecimal("50.00")));
 
         verify(transactionRepository, never()).save(any());
     }
@@ -467,5 +477,51 @@ public class WalletServiceTest {
                 .isEqualByComparingTo("100.00");
 
         verify(walletRepository, never()).save(any());
+    }
+
+    //                             getTransactionHistory
+
+    @Test
+    @DisplayName("getTransactionHistory returns the wallet's transactions as responses")
+    void history_success() {
+
+        User user = mock(User.class);
+
+        Wallet w = wallet(1L, "100.00", WalletStatus.ACTIVE);
+        when(walletRepository.findByUserEmail(Alice)).thenReturn(Optional.of(w));
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        Transaction t = new Transaction();
+        t.setType(TransactionType.DEPOSIT);
+        t.setStatus(TransactionStatus.SUCCESS);
+        t.setAmount(new BigDecimal("25.00"));
+
+        Page<Transaction> page = new PageImpl<>(List.of(t), pageable, 1);
+
+        when(transactionRepository
+                .findBySourceWalletIdOrDestinationWalletIdOrderByCreatedAtDesc
+                        (1L, 1L, pageable))
+                .thenReturn(page);
+
+        Page<TransactionResponse> result =
+                walletService.getTransactionHistory(Alice, pageable);
+
+        assertThat(result.getTotalElements())
+                .isEqualTo(1);
+        assertThat(result.getContent().get(0).amount())
+                .isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    @DisplayName("getTransactionHistory throws when the user does not exist")
+    void history_userNotFound() {
+
+        assertThrows(WalletNotFoundException.class,
+                () -> walletService
+                        .getTransactionHistory(Alice,
+                                PageRequest.of(0, 10)));
+
+        verify(walletRepository, never()).findByUserId(any());
     }
 }
