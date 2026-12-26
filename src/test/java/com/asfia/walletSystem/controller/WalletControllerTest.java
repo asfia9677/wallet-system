@@ -21,6 +21,8 @@ import java.util.List;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(WalletController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -65,6 +67,9 @@ public class WalletControllerTest {
                 .thenReturn(new BalanceResponse(
                         new BigDecimal("250.00"), "ACTIVE"));
 
-        mockMvc.perform(get(jmb));
+        mockMvc.perform(get("/api/wallet/balance").principal(alice))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(250.00))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 }
