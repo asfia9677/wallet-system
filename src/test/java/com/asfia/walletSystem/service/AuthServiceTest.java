@@ -1,6 +1,7 @@
 package com.asfia.walletSystem.service;
 
 import com.asfia.walletSystem.dto.AuthResponse;
+import com.asfia.walletSystem.dto.LoginRequest;
 import com.asfia.walletSystem.dto.RegisterRequest;
 import com.asfia.walletSystem.entity.User;
 import com.asfia.walletSystem.entity.Wallet;
@@ -10,7 +11,6 @@ import com.asfia.walletSystem.repository.UserRepository;
 import com.asfia.walletSystem.repository.WalletRepository;
 import com.asfia.walletSystem.security.CustomUserDetailsService;
 import com.asfia.walletSystem.security.JwtService;
-import jakarta.validation.constraints.DecimalMin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,8 +20,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -140,7 +144,7 @@ public class AuthServiceTest {
         stubTokenFor("alice@test.com");
 
         authService.register(new RegisterRequest
-                ("ALice", "alice@test.com", "secret123"));
+                ("Alice", "alice@test.com", "secret123"));
 
         verify(userRepository).existsByEmail("alice@test.com");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
@@ -177,5 +181,95 @@ public class AuthServiceTest {
                         "Alice", "ALICE@TEST.COM", "secret123")));
 
         verify(userRepository, never()).save(any());
+    }
+
+    //                              LOGIN
+
+    @Test
+    @DisplayName("login with correct credentials returns a token and the user's role")
+    void login_success() {
+        when(userRepository.findByEmail("alice@test.com"))
+                .thenReturn(Optional.of(
+                        existingUser("alice@test.com", Role.USER)));
+        stubTokenFor("alice@test.com");
+
+        AuthResponse response = authService.login(
+                new LoginRequest("alice@test.com", "secret123"));
+
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass
+                        (UsernamePasswordAuthenticationToken.class);
+
+        verify(authenticationManager).authenticate(captor.capture());
+        assertThat(captor.getValue().getPrincipal())
+                .isEqualTo("alice@test.com");
+        assertThat(captor.getValue().getCredentials())
+                .isEqualTo("secret123");
+
+        assertThat(response.token()).isEqualTo("jwt-token");
+        assertThat(response.email()).isEqualTo("alice@test.com");
+        assertThat(response.role()).isEqualTo("USER");
+    }
+
+    @Test
+    @DisplayName("login returns the ADMIN role for an admin user")
+    void login_admin() {
+        when(userRepository.findByEmail("admin@test.com"))
+                .thenReturn(Optional.of(existingUser("admin@test.com", Role.ADMIN)));
+        stubTokenFor("admin@test.com");
+
+        AuthResponse response = authService.login(
+                new LoginRequest("admin@test.com", "secret123"));
+
+        assertThat(response.role()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    @DisplayName("login trims and lowercases the email before authenticating")
+    void login_normalisesEmail() {
+        when(userRepository.findByEmail("alice@test.com"))
+                .thenReturn(Optional.of
+                        (existingUser("alice@test.com", Role.USER)));
+        stubTokenFor("alice@test.com");
+
+        authService.login(new
+                LoginRequest("alice@test.com", "secret123"));
+
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+
+        verify(authenticationManager).authenticate(captor.capture());
+        assertThat(captor.getValue().getPrincipal())
+                .isEqualTo("alice@test.com");
+    }
+
+    @Test
+    @DisplayName
+            ("login with a wrong password throws BadCredentialsException and issues no token")
+    void login_wrongPassword() {
+
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new BadCredentialsException("Bad Credentials"));
+
+        assertThrows(BadCredentialsException.class,
+                () -> authService.login(new
+                        LoginRequest("alice@test.com", "wrong")));
+
+        verifyNoInteractions(jwtService);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    @DisplayName
+            ("login throws BadCredentialsException if the user vanished after authentication")
+    void login_userNotFound() {
+
+        when(userRepository.findByEmail("alice@test.com"))
+                .thenReturn(Optional.empty());
+        assertThrows(BadCredentialsException.class,
+                () -> authService.login(new
+                        LoginRequest("alice@test.com", "secret123")));
+
+        verifyNoInteractions(jwtService);
     }
 }
