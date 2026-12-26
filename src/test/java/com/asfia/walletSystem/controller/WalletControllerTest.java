@@ -65,6 +65,6 @@ public class WalletControllerTest {
                 .thenReturn(new BalanceResponse(
                         new BigDecimal("250.00"), "ACTIVE"));
 
-        mockMvc.perform(get());
+        mockMvc.perform(get(jmb));
     }
 }
