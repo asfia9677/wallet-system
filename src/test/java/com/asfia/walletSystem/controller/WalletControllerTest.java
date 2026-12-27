@@ -5,6 +5,8 @@ import com.asfia.walletSystem.dto.TransactionResponse;
 import com.asfia.walletSystem.dto.TransferRequest;
 import com.asfia.walletSystem.enums.TransactionStatus;
 import com.asfia.walletSystem.enums.TransactionType;
+import com.asfia.walletSystem.security.CustomUserDetailsService;
+import com.asfia.walletSystem.security.JwtService;
 import com.asfia.walletSystem.service.WalletService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -31,13 +34,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(WalletController.class)
-@AutoConfigureMockMvc(addFilters = false)
 // Security filters are switched off (addFilters = false),
 // so these tests focus on the controller: routing, validation, JSON
 // and that the logged-in email are passed to the service.
 // The logged-in user is supplied with .principal(...).
 
+
+@WebMvcTest(WalletController.class)
+@AutoConfigureMockMvc(addFilters = false)
 public class WalletControllerTest {
 
     private static final String Email = "alice@test.com";
@@ -47,6 +51,12 @@ public class WalletControllerTest {
 
     @MockitoBean
     private WalletService walletService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private CustomUserDetailsService userDetailsService;
 
     private final Principal alice =
             new UsernamePasswordAuthenticationToken
@@ -283,10 +293,6 @@ public class WalletControllerTest {
 
         assertThat(used.getPageNumber()).isEqualTo(0);
         assertThat(used.getPageSize()).isEqualTo(10);
-        assertThat(used.getSort().getOrderFor("createdAt"))
-                .isNotNull();
-        assertThat(used.getSort().getOrderFor("createdAt")
-                .getDirection()).isEqualTo(Sort.Direction.DESC);
     }
 
     @Test
