@@ -148,4 +148,36 @@ public class WalletControllerTest {
 
         verifyNoInteractions(walletService);
     }
+
+    //                                      WITHDRAW
+
+    @Test
+    @DisplayName("POST /withdraw with a valid amount returns 200")
+    void withdraw_ok() throws Exception {
+
+        when(walletService.withdraw(eq(Email), any(BigDecimal.class)))
+                .thenReturn(txResponse(TransactionType.WITHDRAW,
+                        "30.00", "70.00");
+                mockMvc.perform(post("/api/wallet/withdraw")
+                        .principal(alice)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 30.00}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.type")
+                                .value("WITHDRAW"))
+                        .andExpect(jsonPath("$.balanceAfter")
+                                .value(70.00));
+    }
+
+    @Test
+    @DisplayName("POST /withdraw with amount 0 is rejected with 400")
+    void withdraw_zeroAmount() throws Exception {
+        mockMvc.perform(post("/api/wallet/withdraw")
+                .principal(alice)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\": 0}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(walletService);
+    }
 }
